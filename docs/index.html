@@ -94,6 +94,10 @@
   // proiect strain - un link pe domeniul asta cu text scris de altcineva
   // ("platiti la IBAN..."). Linkul poarta proiectul doar pentru compatibilitate.
   var PROIECT = "eterra-mobile";
+  // Alt link lipit in aceeasi fila schimba doar partea de dupa "#", iar
+  // browserul nu reincarca pagina: ramanea fisa veche sub linkul nou.
+  window.addEventListener("hashchange", function () { location.reload(); });
+
   // Forma noua: #<token>. Forma veche (linkurile trimise inainte de domeniu):
   // #eterra-mobile/<token>. Orice alt proiect e refuzat.
   var m = /^#(?:([a-z0-9-]{4,40})\/)?([A-Za-z0-9_-]{20,40})$/.exec(location.hash);
@@ -192,6 +196,15 @@
     if (f.intocmitDe) adauga(sub, "p", null, "Întocmit de: " + f.intocmitDe);
     var verif = f.verificat || f.actualizat;
     if (verif) adauga(sub, "p", null, "Stadiu verificat în eTerra (ANCPI) la " + dataOra(verif) + ".");
+    // Telefonul topografului actualizeaza fisa din ora in ora; cateva zile fara
+    // verificare inseamna ca stadiul de sus poate fi depasit.
+    var vechime = verif ? Math.floor((Date.now() - verif) / 86400000) : 0;
+    if (!f.solutionata && vechime >= 3) {
+      var atent = adauga(el, "div", "stadiu portocaliu");
+      adauga(atent, "b", null, "Stadiul nu a mai fost verificat de " + zile(vechime));
+      adauga(atent, "span", null, "Informația de mai sus poate fi depășită. Pentru stadiul exact, întrebați topograful.");
+      el.insertBefore(atent, card);
+    }
     adauga(sub, "p", null, "Termenul poate fi prelungit de OCPI; stadiul se poate schimba.");
   }
 
@@ -199,7 +212,8 @@
     "/databases/(default)/documents/fise/" + m[2];
   fetch(url, { referrerPolicy: "no-referrer" })
     .then(function (r) {
-      if (r.status === 404) throw { gol: true };
+      // 404 = fisa stearsa; 403 = regula Firebase refuza o fisa expirata.
+      if (r.status === 404 || r.status === 403) throw { gol: true };
       if (!r.ok) throw new Error("HTTP " + r.status);
       return r.json();
     })
